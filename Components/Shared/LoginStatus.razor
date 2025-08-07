@@ -1,0 +1,123 @@
+@using Kalender2025.Entities
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Identity
+@inject NavigationManager Navigation
+@inject SignInManager<ApplicationUser> SignInManager
+@inject UserManager<ApplicationUser> UserManager
+@inject AuthenticationStateProvider AuthStateProvider
+
+@rendermode InteractiveServer
+
+@implements IDisposable
+
+@if (isAuthenticated || isLoggingOut)
+{
+    <div class="login-status @(isLoggingOut ? "fade-out" : "")">
+        @if (isAuthenticated && !isLoggingOut)
+        {
+            <p>🔐 Logget inn som: <strong>@userName</strong></p>
+            <p>🎭 Rolle: <strong>@(userRole == "Admin" ? "🛡️ Admin" : "👤 Bruker")</strong></p>
+            <button @onclick="Logout">Logg ut</button>
+        }
+        else if (isLoggingOut)
+        {
+            <p class="banished">💀 You have been banished...</p>
+        }
+    </div>
+}
+else
+{
+    <div class="login-status">
+        <p>🙈 Ikke logget inn..</p>
+    </div>
+}
+
+@code {
+    private bool isAuthenticated;
+    private string userName = "";
+    private string userRole = "";
+    private bool isLoggingOut = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Lytt etter innloggingsendringer
+        AuthStateProvider.AuthenticationStateChanged += OnAuthenticationStateChanged;
+        
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(200);
+            await InvokeAsync(LoadUserInfo);
+        });
+    }
+
+    private async Task LoadUserInfo()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+
+        isAuthenticated = user.Identity?.IsAuthenticated ?? false;
+
+        if (isAuthenticated)
+        {
+            userName = user.Identity?.Name ?? "Ukjent";
+            var appUser = await UserManager.FindByNameAsync(userName);
+            if (appUser != null)
+            {
+                var roles = await UserManager.GetRolesAsync(appUser);
+                userRole = roles.FirstOrDefault() ?? "Ukjent";
+            }
+        }
+        else
+        {
+            userName = "";
+            userRole = "";
+        }
+
+        StateHasChanged();
+    }
+
+    private async void OnAuthenticationStateChanged(Task<AuthenticationState> task)
+    {
+        var authState = await task;
+        var user = authState.User;
+
+        isAuthenticated = user.Identity?.IsAuthenticated ?? false;
+        userName = user.Identity?.Name ?? "Ukjent";
+
+        if (isAuthenticated)
+        {
+            var appUser = await UserManager.FindByNameAsync(userName);
+            if (appUser != null)
+            {
+                var roles = await UserManager.GetRolesAsync(appUser);
+                userRole = roles.FirstOrDefault() ?? "Ukjent";
+            }
+        }
+        else
+        {
+            userName = "";
+            userRole = "";
+        }
+
+        // Dette er viktig for å sikre UI-tråden
+        await InvokeAsync(StateHasChanged);
+    }
+
+
+    private async Task Logout()
+    {
+        isLoggingOut = true;
+        StateHasChanged();
+
+        await Task.Delay(2000); // fancy fade ut
+
+        Navigation.NavigateTo("Identity/Account/Logout", forceLoad: true); // 👈 riktig url
+    }
+
+
+    public void Dispose()
+    {
+        // Viktig for å unngå memory leaks
+        AuthStateProvider.AuthenticationStateChanged -= OnAuthenticationStateChanged;
+    }
+}

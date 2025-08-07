@@ -1,0 +1,18 @@
+@page "/login"
+@rendermode InteractiveServer
+@inject NavigationManager NavigationManager
+
+<div class="text-center mt-5">
+    <h3>Logg inn med Google</h3>
+    <button class="btn btn-outline-primary btn-lg mt-3" @onclick="LoginWithGoogle">
+        <i class="bi bi-google me-2"></i> Logg inn med Google
+    </button>
+</div>
+
+@code {
+    void LoginWithGoogle()
+    {
+        // Viktig: returnUrl må med!
+        NavigationManager.NavigateTo("/Identity/Account/ExternalLogin?provider=Google&returnUrl=/", forceLoad: true);
+    }
+}

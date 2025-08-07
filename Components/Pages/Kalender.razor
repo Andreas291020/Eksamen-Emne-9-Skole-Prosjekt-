@@ -1,0 +1,325 @@
+@page "/kalender"
+@using System.Globalization
+@using Microsoft.AspNetCore.Authorization
+@using Kalender2025.DTO
+@using Kalender2025.Services
+@using Kalender2025.Entities
+@using Microsoft.AspNetCore.Components.Authorization
+@inject CalendarApiService CalendarApi
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@rendermode InteractiveServer
+@attribute [Authorize]
+
+<h1>@monthName @currentYear</h1>
+
+<button @onclick="PreviousMonth">Forrige</button>
+<button @onclick="NextMonth">Neste</button>
+
+<EditForm Model="@searchEntities" OnValidSubmit="SearchEvent">
+    <InputText @bind-Value="searchEntities.Query" placeholder="Søk etter event..." />
+    <button type="submit">Søk</button>
+</EditForm>
+<button @onclick="ClearSearch">Tøm søk</button>
+
+<table>
+    <thead>
+        <tr>
+            @foreach (var day in weekDays)
+            {
+                <th>@day</th>
+            }
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var week in weeks)
+        {
+            <tr>
+                @foreach (var day in week)
+                {
+                    if (day == 0)
+                    {
+                        <td></td>
+                    }
+                    else
+                    {
+                        var date = new DateTime(currentYear, currentMonth, day);
+                        <td class="@GetCellClass(date)" @onclick="() => ShowEventModal(date)">
+                            @day
+                        </td>
+                    }
+                }
+            </tr>
+        }
+    </tbody>
+</table>
+
+@if (showModal)
+{
+    <div class="modal">
+        <div class="modal-content">
+            <span class="close" @onclick="CloseModal">&times;</span>
+            <h3>Hendelser for @selectedDate.ToString("dd MMMM yyyy")</h3>
+
+            <EditForm Model="@calendarEventDto" OnValidSubmit="AddOrUpdateEvent">
+                <InputText @bind-Value="calendarEventDto.Title" placeholder="Tittel på hendelse" />
+
+                <label>Starttid:</label>
+                <InputText type="time" @bind-Value="startTimeString" />
+
+                <label>Sluttid:</label>
+                <InputText type="time" @bind-Value="endTimeString" />
+
+                <label>Beskrivelse:</label>
+                <InputTextArea @bind-Value="calendarEventDto.Description" placeholder="Beskrivelse av hendelse" />
+
+                <label>Lokasjon:</label>
+                <InputText @bind-Value="calendarEventDto.Location" placeholder="Sted for hendelse" />
+
+                <label>Gjenta:</label>
+                <select @bind="calendarEventDto.RecurrenceIntervalInWeeks">
+                    <option value="0">Ingen</option>
+                    <option value="1">Hver uke</option>
+                    <option value="2">Annenhver uke</option>
+                    <option value="3">Hver 3. uke</option>
+                    <option value="4">Hver 4. uke</option>
+                </select>
+
+                @if (calendarEventDto.RecurrenceIntervalInWeeks > 0)
+                {
+                    <label>Hvor mange måneder skal det gjentas?</label>
+                    <InputNumber @bind-Value="calendarEventDto.RecurrenceDurationInMonths" min="1" max="12" />
+                }
+
+                <button type="submit">@(calendarEventDto.Id == 0 ? "Legg til" : "Oppdater")</button>
+                @if (calendarEventDto.Id != 0)
+                {
+                    <button type="button" @onclick="ResetForm">Avbryt</button>
+                }
+            </EditForm>
+
+            <h4>Eksisterende hendelser:</h4>
+            @if (selectedEvents.Any())
+            {
+                <ul>
+                    @foreach (var evt in selectedEvents)
+                    {
+                        <li>
+                            <strong>@evt.Title</strong><br />
+                            (@evt.StartTime - @evt.EndTime)<br />
+                            @if (!string.IsNullOrWhiteSpace(evt.Description))
+                            {
+                                <em>@evt.Description</em><br />
+                            }
+                            @if (!string.IsNullOrWhiteSpace(evt.Location))
+                            {
+                                <span><strong>Lokasjon:</strong> @evt.Location</span><br />
+                            }
+                            @if (evt.IsRecurring)
+                            {
+                                <span><em>Repeteres hver @evt.RecurrenceIntervalInWeeks uke(r)</em></span><br />
+                            }
+                            <button @onclick="() => EditEvent(evt)">Rediger</button>
+                            <button @onclick="() => DeleteEvent(evt.Id)">Slett</button>
+                        </li>
+                    }
+                </ul>
+            }
+            else
+            {
+                <p>Ingen hendelser for denne datoen.</p>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private string monthName = "";
+    private int currentMonth;
+    private int currentYear;
+    private readonly string[] weekDays = { "Man", "Tir", "Ons", "Tor", "Fre", "Lør", "Søn" };
+    private List<List<int>> weeks = new();
+    private DateTime selectedDate;
+    private bool showModal = false;
+
+    private List<CalendarEventDto> allEvents = new();
+    private List<CalendarEventDto> selectedEvents = new();
+
+    private SearchEntities searchEntities = new();
+    private CalendarEventDto calendarEventDto = new();
+
+    private TimeOnly startTime = new(8, 0);
+    private TimeOnly endTime = new(9, 0);
+
+    private string startTimeString
+    {
+        get => startTime.ToString("HH:mm");
+        set => startTime = TimeOnly.Parse(value);
+    }
+
+    private string endTimeString
+    {
+        get => endTime.ToString("HH:mm");
+        set => endTime = TimeOnly.Parse(value);
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        currentMonth = DateTime.Now.Month;
+        currentYear = DateTime.Now.Year;
+        await LoadEvents();
+        GenerateCalendar();
+    }
+
+    private async Task LoadEvents()
+    {
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+        var userId = user.FindFirst(c => c.Type == "sub")?.Value ??
+                     user.FindFirst(c => c.Type == "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier")?.Value;
+
+        if (!string.IsNullOrEmpty(userId))
+        {
+            allEvents = (await CalendarApi.GetEventsForUserAsync(userId)).ToList();
+        }
+    }
+
+
+
+    private void SearchEvent()
+    {
+        if (!string.IsNullOrWhiteSpace(searchEntities.Query))
+        {
+            allEvents = allEvents
+                .Where(e => e.Title.Contains(searchEntities.Query, StringComparison.OrdinalIgnoreCase) ||
+                            (e.Description?.Contains(searchEntities.Query, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                            (e.Location?.Contains(searchEntities.Query, StringComparison.OrdinalIgnoreCase) ?? false))
+                .ToList();
+        }
+
+        GenerateCalendar();
+    }
+
+    private async Task ClearSearch()
+    {
+        searchEntities.Query = "";
+        await LoadEvents();
+        GenerateCalendar();
+    }
+
+    private void GenerateCalendar()
+    {
+        monthName = CultureInfo.CurrentCulture.DateTimeFormat.GetMonthName(currentMonth);
+        var firstDay = new DateTime(currentYear, currentMonth, 1);
+        var daysInMonth = DateTime.DaysInMonth(currentYear, currentMonth);
+
+        weeks.Clear();
+        var week = new List<int>();
+        int startDay = (int)firstDay.DayOfWeek == 0 ? 6 : (int)firstDay.DayOfWeek - 1;
+        for (int i = 0; i < startDay; i++) week.Add(0);
+        for (int day = 1; day <= daysInMonth; day++)
+        {
+            if (week.Count == 7)
+            {
+                weeks.Add(week);
+                week = new List<int>();
+            }
+            week.Add(day);
+        }
+        while (week.Count < 7) week.Add(0);
+        weeks.Add(week);
+    }
+
+    private void PreviousMonth()
+    {
+        if (--currentMonth == 0) { currentMonth = 12; currentYear--; }
+        GenerateCalendar();
+    }
+
+    private void NextMonth()
+    {
+        if (++currentMonth == 13) { currentMonth = 1; currentYear++; }
+        GenerateCalendar();
+    }
+
+    private void ShowEventModal(DateTime date)
+    {
+        selectedDate = date;
+        selectedEvents = allEvents.Where(e => DateTime.Parse(e.StartTime).Date == date.Date).ToList();
+        showModal = true;
+        calendarEventDto = new();
+        startTime = new(8, 0);
+        endTime = new(9, 0);
+    }
+
+    private void CloseModal() => showModal = false;
+
+    private async Task AddOrUpdateEvent()
+    {
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+
+        if (user.Identity.IsAuthenticated)
+        {
+            var userId = user.FindFirst(c => c.Type == "sub")?.Value ?? user.FindFirst(c => c.Type == "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier")?.Value;
+            if (!string.IsNullOrEmpty(userId))
+            {
+                calendarEventDto.UserId = userId;
+            }
+        }
+
+        calendarEventDto.StartTime = startTime.ToString("HH:mm");
+        calendarEventDto.EndTime = endTime.ToString("HH:mm");
+        calendarEventDto.Date = selectedDate.Date;
+        calendarEventDto.IsRecurring = calendarEventDto.RecurrenceIntervalInWeeks > 0;
+
+        if (calendarEventDto.Id == 0)
+            await CalendarApi.CreateEventAsync(calendarEventDto);
+        else
+            await CalendarApi.UpdateEventAsync(calendarEventDto.Id, calendarEventDto);
+
+        await LoadEvents();
+        ShowEventModal(selectedDate);
+    }
+
+    private void EditEvent(CalendarEventDto evt)
+    {
+        calendarEventDto = new CalendarEventDto
+        {
+            Id = evt.Id,
+            Title = evt.Title,
+            Date = evt.Date,
+            StartTime = evt.StartTime,
+            EndTime = evt.EndTime,
+            Description = evt.Description,
+            Location = evt.Location,
+            IsRecurring = evt.IsRecurring,
+            RecurrenceIntervalInWeeks = evt.RecurrenceIntervalInWeeks,
+            RecurrenceDurationInMonths = evt.RecurrenceDurationInMonths,
+            UserId = evt.UserId
+        };
+
+        startTime = TimeOnly.Parse(evt.StartTime);
+        endTime = TimeOnly.Parse(evt.EndTime);
+    }
+
+    private void ResetForm() => calendarEventDto = new();
+
+    private async Task DeleteEvent(int id)
+    {
+        try
+        {
+            await CalendarApi.DeleteEventAsync(id);
+            await LoadEvents();
+            selectedEvents = allEvents
+                .Where(e => e.Date.Date == selectedDate.Date)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Feil ved sletting: {ex.Message}");
+        }
+    }
+
+    private string GetCellClass(DateTime date) =>
+        allEvents.Any(e => DateTime.Parse(e.StartTime).Date == date.Date) ? "event-day" : "";
+}

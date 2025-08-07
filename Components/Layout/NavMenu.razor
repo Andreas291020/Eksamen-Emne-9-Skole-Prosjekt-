@@ -1,0 +1,45 @@
+﻿@using Kalender2025.Components.Shared
+
+<div class="sidebar">
+    <div class="top-row navbar navbar-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand text-white fw-bold" href="">
+                📅 Kalender2025
+            </a>
+        </div>
+    </div>
+
+    <nav class="nav flex-column mt-4">
+        <NavLink class="nav-link text-white" href="" Match="NavLinkMatch.All">
+            <span class="bi bi-house-door-fill me-2"></span>
+            Home
+        </NavLink>
+
+        <NavLink class="nav-link" href="/kalender">
+            📅 Kalender
+        </NavLink>
+
+        <NavLink class="nav-link" href="testpage">
+            <span class="bi bi-exclamation-triangle-fill me-2"></span>
+            TestPage
+        </NavLink>
+        
+        <NavLink class="nav-link" href="sendemail">
+            <span class="bi bi-envelope-fill me-2"></span> 
+            Send E-post
+        </NavLink>
+
+        <NavLink class="nav-link" href="planning-board">
+            <span class="bi bi-kanban me-2"></span> 
+            Planning Board
+        main
+        </NavLink>
+
+        <NavLink class="nav-link login-btn" href="/Identity/Account/Login">
+            <span class="bi bi-box-arrow-in-right me-2"></span> Login
+        </NavLink>
+
+        <!-- Login-status nederst -->
+        <LoginStatus />
+    </nav>
+</div>

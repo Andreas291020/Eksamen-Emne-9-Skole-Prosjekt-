@@ -1,0 +1,37 @@
+@page "/testpage"
+@using Microsoft.AspNetCore.Authorization
+@rendermode InteractiveServer
+@attribute [Authorize(Roles="Admin")]
+
+<div class="card shadow rounded-3 m-4">
+    <div class="card-body">
+        <h3 class="card-title">🧪 Global Exception Handling Test</h3>
+        <p class="card-text">Klikk på knappen for å teste global exception handling.</p>
+        <button class="btn btn-danger btn-lg mt-3" @onclick="ThrowException">
+            🚨 Cast Test-Exception
+        </button>
+
+        @if (!string.IsNullOrEmpty(exceptionMessage))
+        {
+            <div class="alert alert-danger mt-4">
+                ⚠️ Feilmelding: <strong>@exceptionMessage</strong>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private string? exceptionMessage;
+
+    void ThrowException()
+    {
+        try
+        {
+            throw new InvalidOperationException("🚨 Dette er en test-exception fra TestPage!");
+        }
+        catch (Exception ex)
+        {
+            exceptionMessage = ex.Message;
+        }
+    }
+}

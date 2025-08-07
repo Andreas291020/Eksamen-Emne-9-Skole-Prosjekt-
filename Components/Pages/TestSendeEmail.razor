@@ -1,0 +1,51 @@
+@page "/sendemail"
+@using Kalender2025.Services
+@using Microsoft.AspNetCore.Authorization
+@inject NotificationService NotificationService
+@rendermode InteractiveServer
+@attribute [Authorize(Roles="Admin")]
+
+<div class="email-container">
+    <h1>💀 Send en forbannet e-post 💀</h1>
+
+    <button class="send-button" @onclick="SendEmail" disabled="@isLoading">
+        @(isLoading ? "Sender mørk magi..." : "Send test-e-post")
+    </button>
+
+    @if (isLoading)
+    {
+        <div class="spinner"></div>
+    }
+
+    <p class="status-message">@statusMessage</p>
+</div>
+
+@code {
+    string statusMessage = "Ingen melding sendt enda.";
+    bool isLoading = false;
+
+    private async Task SendEmail()
+    {
+        isLoading = true;
+        statusMessage = "Åpner helvetesporter...";
+        StateHasChanged();
+
+        try
+        {
+            await NotificationService.SendEmailNotificationAsync(
+                "janrogerk@hotmail.com",
+                "Test fra Blazor",
+                "Hei! Denne meldingen kommer faktisk fra Blazor!"
+            );
+            statusMessage = "💌 E-post ble sendt til dødsriket!";
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"☠️ Feil oppstod: {ex.Message}";
+        }
+
+        isLoading = false;
+    }
+}
+
+

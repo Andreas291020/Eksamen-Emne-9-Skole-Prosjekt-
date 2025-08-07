@@ -1,0 +1,47 @@
+﻿@page "/"
+@using Kalender2025.Services
+@inject ThemeService ThemeService
+@inject NavigationManager NavManager
+@rendermode InteractiveServer
+
+<PageTitle>Home</PageTitle>
+
+<h1>Velkommen til THE Kalender</h1>
+<p>Vennligst logg inn for å bruke vår helt superdupre kalenderapp 🚯🚭</p>
+
+@if (!ThemeService.IsLoaded)
+{
+    <p>Ja! Du må nesten logge inn for og endre tema også!🤡</p>
+    <a class="btn btn-danger m-0" href="/Identity/Account/Login">
+        <span class="bi bi-box-arrow-in-right me-2"></span> Login
+    </a>
+}
+else
+{
+    <p>For og bytte tema, klikk på knappen under:</p>
+    <button class="btn btn-danger m-2" @onclick="ToggleTheme">
+        @(ThemeService.IsDarkMode ? "☀️ Lysmodus" : "💀 Skalle modus")
+    </button>
+}
+
+@code {
+    private bool _hasLoaded = false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_hasLoaded)
+        {
+            _hasLoaded = true;
+
+            // Wait until after render to avoid EF Core concurrency
+            await ThemeService.LoadThemeAsync();
+            StateHasChanged();
+        }
+    }
+
+    private async Task ToggleTheme()
+    {
+        await ThemeService.ToggleThemeAsync();
+        NavManager.NavigateTo(NavManager.Uri, forceLoad: true);
+    }
+}

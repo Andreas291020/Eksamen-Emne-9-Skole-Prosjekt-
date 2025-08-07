@@ -1,0 +1,257 @@
+@page "/planning-board"
+@inject HttpClient Http
+@inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject TaskApiService TaskApi
+@inject TaskService TaskService
+@using Kalender2025.DTO
+@using Kalender2025.Entities
+@using Kalender2025.Services
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@rendermode InteractiveServer
+@attribute [Authorize]
+
+<h2>Planning Board</h2>
+
+<!-- Legg til en ny oppgave -->
+<div>
+    <input type="text" @bind="newTaskName" placeholder="Enter task name..." />
+    <input type="text" @bind="newTaskDescription" placeholder="Enter task description..." />
+    <select @bind="newTaskStatus">
+        <option value="">-- Select Status --</option>
+        @foreach (var status in TaskStatuses)
+        {
+            <option value="@status">@status</option>
+        }
+    </select>
+    <input type="date" @bind="newTaskDueDate" />
+    <button @onclick="AddTask">Add Task</button>
+</div>
+
+<!-- Legg til en ny statuskategori -->
+<div>
+    <input type="text" @bind="newStatus" placeholder="Enter new status..." />
+    <button @onclick="AddStatus">Add Status</button>
+</div>
+
+<!-- Filter og sortering -->
+<div class="mb-3">
+    <select @bind="selectedStatusFilter">
+        <option value="">-- All Statuses --</option>
+        @foreach (var status in TaskStatuses)
+        {
+            <option value="@status">@status</option>
+        }
+    </select>
+
+    <select @bind="selectedSortOption">
+        <option value="">-- No Sorting --</option>
+        <option value="name_asc">Sort by Name (A-Z)</option>
+        <option value="name_desc">Sort by Name (Z-A)</option>
+        <option value="due_asc">Sort by Due Date (Earliest)</option>
+        <option value="due_desc">Sort by Due Date (Latest)</option>
+    </select>
+</div>
+
+<!-- Oppgavetabell -->
+@if (isLoading)
+{
+    <p>🔄 Laster inn oppgaver...</p>
+}
+else if (!Tasks.Any())
+{
+    <p>📭 Ingen oppgaver funnet.</p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Ferdig</th>
+                <th>Navn</th>
+                <th>Beskrivelse</th>
+                <th>Status</th>
+                <th>Frist</th>
+                <th>Handlinger</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var task in FilteredAndSortedTasks.ToList())
+            {
+                <tr>    
+                    <td>
+                        <input type="checkbox"
+                               checked="@(task.Status == "Completed")"
+                               @onchange="(e) => ToggleCompleted(task, (bool)e.Value!)" />
+                    </td>
+                    <td><input type="text" @bind="task.Name" /></td>
+                    <td><input type="text" @bind="task.Description" placeholder="Valgfri beskrivelse..." /></td>
+                    <td>
+                        <select @bind="task.Status">
+                            <option value="">-- Select Status --</option>
+                            @foreach (var status in TaskStatuses)
+                            {
+                                <option value="@status">@status</option>
+                            }
+                        </select>
+                    </td>
+                    <td>
+                        <input type="date" @bind="task.DueDate" />
+                        <button @onclick="() => ClearDueDate(task)">❌</button>
+                    </td>
+                    <td>
+                        <button @onclick="() => RemoveTask(task)">❌ Fjern</button>
+                        <button @onclick="() => SaveTask(task)">💾 Lagre</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<TaskItemDTO> Tasks = new();
+    private List<string> TaskStatuses = new();
+    private string newTaskName = string.Empty;
+    private string newTaskDescription = string.Empty;
+    private string? newTaskStatus = null;
+    private DateTime? newTaskDueDate = null;
+    private string newStatus = string.Empty;
+    private string selectedStatusFilter = "";
+    private string selectedSortOption = "";
+
+    private string? userId;
+    private bool isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        isLoading = true;
+        try
+        {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+
+            if (user.Identity?.IsAuthenticated == true)
+            {
+                // Hent brukerens ID fra claims
+                userId = user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+
+                // Hent alle oppgaver for innlogget bruker
+                Tasks = (await TaskApi.GetAllTasksForCurrentUserAsync()).ToList();
+            }
+            else
+            {
+                // Ikke innlogget – tom liste
+                Tasks = new();
+            }
+
+            // Hent statuser fra API
+            var statuses = await Http.GetFromJsonAsync<List<TaskStatusEntry>>($"{NavigationManager.BaseUri}api/TaskStatuses");
+
+            // Bruk standardverdier hvis noe feiler
+            TaskStatuses = statuses?.Select(s => s.Name).ToList()
+                           ?? new List<string> { "Planned", "InProgress", "Completed", "Cancelled" };
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"⚠️ Klarte ikke å hente oppgaver eller statuser: {ex.Message}");
+            Tasks = new();
+            TaskStatuses = new() { "Planned", "InProgress", "Completed", "Cancelled" };
+        }
+
+        isLoading = false;
+        StateHasChanged();
+    }
+
+    // Returnerer liste med filtrerte og sorterte oppgaver
+    private IEnumerable<TaskItemDTO> FilteredAndSortedTasks
+    {
+        get
+        {
+            var filtered = string.IsNullOrWhiteSpace(selectedStatusFilter)
+                ? Tasks
+                : Tasks.Where(t => t.Status == selectedStatusFilter);
+
+
+            return selectedSortOption switch
+            {
+                "name_asc" => filtered.OrderBy(t => t.Name),
+                "name_desc" => filtered.OrderByDescending(t => t.Name),
+                "due_asc" => filtered.OrderBy(t => t.DueDate ?? DateTime.MaxValue),
+                "due_desc" => filtered.OrderByDescending(t => t.DueDate ?? DateTime.MinValue),
+                _ => filtered
+            };
+        }
+    }
+
+    // Legger til ny oppgave
+    private async Task AddTask()
+    {
+        if (string.IsNullOrWhiteSpace(newTaskName)) return;
+
+        var newTask = new TaskItemDTO
+        {
+            Name = newTaskName,
+            Title = newTaskName,
+            Description = string.IsNullOrWhiteSpace(newTaskDescription) ? null : newTaskDescription,
+            Status = string.IsNullOrWhiteSpace(newTaskStatus) ? "Planned" : newTaskStatus,
+            DueDate = newTaskDueDate,
+        };
+
+        var createdTask = await TaskApi.CreateTaskAsync(newTask);
+        Tasks.Add(createdTask);
+
+        // Nullstill feltene etter opprettelse
+        newTaskName = "";
+        newTaskDescription = "";
+        newTaskStatus = null;
+        newTaskDueDate = null;
+        StateHasChanged();
+    }
+
+    // Fjerner en oppgave
+    private async Task RemoveTask(TaskItemDTO task)
+    {
+        await TaskApi.DeleteTaskAsync(task.Id);
+        Tasks.Remove(task);
+        StateHasChanged();
+    }
+
+    // Oppdaterer en eksisterende oppgave
+    private async Task SaveTask(TaskItemDTO task)
+    {
+        await TaskApi.UpdateTaskAsync(task);
+        StateHasChanged();
+    }
+
+    // Nullstiller frist på oppgave
+    private void ClearDueDate(TaskItemDTO task)
+    {
+        task.DueDate = null;
+    }
+
+    // Legger til ny status i databasen
+    private async Task AddStatus()
+    {
+        if (!string.IsNullOrWhiteSpace(newStatus) && !TaskStatuses.Contains(newStatus))
+        {
+            var status = new TaskStatusEntry { Name = newStatus };
+            var response = await Http.PostAsJsonAsync($"{NavigationManager.BaseUri}api/TaskStatuses", status);
+
+            if (response.IsSuccessStatusCode)
+            {
+                TaskStatuses.Add(newStatus);
+            }
+        }
+
+        newStatus = "";
+    }
+
+    // Endrer status til "Completed" hvis avkrysset, ellers "Planned"
+    private async Task ToggleCompleted(TaskItemDTO task, bool isChecked)
+    {
+        task.Status = isChecked ? "Completed" : "Planned";
+        await SaveTask(task);
+    }
+}

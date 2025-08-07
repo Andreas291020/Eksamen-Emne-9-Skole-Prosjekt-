@@ -1,0 +1,11 @@
+@page "/AdministratorSide"
+@using Microsoft.AspNetCore.Authorization
+
+@attribute [Authorize(Roles="Admin")]
+
+<h3>Dersom du ser dette er du en administrator.</h3>
+
+@code {
+    
+}
+

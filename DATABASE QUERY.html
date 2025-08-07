@@ -1,0 +1,63 @@
+##
+CREATE DATABASE IF NOT EXISTS Kalender2025;
+##
+
+
+¤¤%%
+-- Velg databasen Kalender2025
+USE Kalender2025;
+
+-- Hvis "RelatedTable" allerede eksisterer, slett den
+DROP TABLE IF EXISTS RelatedTable;
+
+-- Opprett "RelatedTable" som inneholder en primærnøkkel og en beskrivelseskolonne
+CREATE TABLE IF NOT EXISTS RelatedTable (
+Id INT AUTO_INCREMENT PRIMARY KEY,
+Description VARCHAR(255) NOT NULL
+);
+
+-- Hvis "TestTable" allerede eksisterer, slett den
+DROP TABLE IF EXISTS TestTable;
+
+-- Opprett "TestTable" med diverse kolonner og en foreign key som refererer til "RelatedTable"
+CREATE TABLE IF NOT EXISTS TestTable (
+Id INT AUTO_INCREMENT PRIMARY KEY,
+Name VARCHAR(100) NOT NULL,
+Value DECIMAL(10,2) DEFAULT 0.00,
+CreatedAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+RelatedId INT,
+CONSTRAINT FK_TestTable_Related FOREIGN KEY (RelatedId) REFERENCES RelatedTable(Id)
+);
+
+-- Oppretter table taskstatuses
+DROP TABLE IF EXISTS TaskStatuses;
+CREATE TABLE IF NOT EXISTS TaskStatuses (
+Id INT AUTO_INCREMENT PRIMARY KEY,
+Name VARCHAR(100) NOT NULL UNIQUE
+);
+
+-- Legger til Planned, Inprogress etc i TaskStatuses
+INSERT INTO TaskStatuses (Name) VALUES ('Planned'), ('Inprogress'), ('Completed'), ('Cancelled');
+
+-- Oppretter table UserPreferences
+DROP TABLE IF EXISTS UserPreferences;
+CREATE TABLE IF NOT EXISTS UserPreferences (
+Id INT AUTO_INCREMENT PRIMARY KEY,
+UserId VARCHAR(255) NOT NULL,
+ThemePreference VARCHAR(20) DEFAULT 'light',
+FOREIGN KEY (UserId) REFERENCES AspNetUsers(Id) ON DELETE CASCADE
+);
+
+-- Oppretter table EventGroups
+DROP TABLE IF EXISTS EventGroups;
+CREATE TABLE EventGroups (
+Id INT PRIMARY KEY AUTO_INCREMENT,
+GroupId CHAR(36) NOT NULL,
+CalendarEventId INT NOT NULL,
+FOREIGN KEY (CalendarEventId) REFERENCES CalendarEvents(Id) ON DELETE CASCADE
+);
+
+
+##¤¤
+
+Laget denne så dere bare kjører en query og eksikverer. :) 
