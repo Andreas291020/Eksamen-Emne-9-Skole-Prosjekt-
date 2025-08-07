@@ -10,7 +10,7 @@
 
 # 📅 Kalender2025 – Blazor Server App
 
-Et semesterprosjekt laget med ❤️ av Joachim & co. En moderne kalender- og oppgaveapplikasjon med:
+Et semesterprosjekt laget med ❤️ av Joachim, Jan-Roger & Andreas. En moderne kalender- og oppgaveapplikasjon med:
 - Google-innlogging via ASP.NET Core Identity
 - Rollebasert tilgang (Admin / Bruker)
 - SignalR-varsler
@@ -35,5 +35,5 @@ Før du starter, sørg for at følgende er installert:
 ### 1. Klon prosjektet
 
 ```bash
-git clone https://github.com/DinBruker/Kalender2025.git
+git clone https://github.com/DinBruker/Eksamen-Emne-9-Skole-Prosjekt-.git
 cd Kalender2025
